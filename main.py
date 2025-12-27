@@ -5,6 +5,7 @@ from google import genai
 from google.genai import types
 from prompts import system_prompt
 from call_function import available_functions
+from call_function import call_function
 
 
 load_dotenv()
@@ -33,9 +34,22 @@ if args.verbose:
     print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
     print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
 
+func_reponse_list = []
 if response.function_calls is not None:
     for i in range(len(response.function_calls)):
-        print(f"Calling function: {response.function_calls[i].name}({response.function_calls[i].args})")
+        #print(f"Calling function: {response.function_calls[i].name}({response.function_calls[i].args})")
+        function_call_result = call_function(response.function_calls[i])
+        if len(function_call_result.parts) == 0:
+            raise Exception("Error: Empty Parts result")
+        if function_call_result.parts[0] == None:
+            raise Exception("Error: None Parts result")
+        if function_call_result.parts[0].function_response.response == None:
+            raise Exception("Error: Function response is empty")
+        func_reponse_list.append(function_call_result.parts[0])
+        if args.verbose:
+            print(f"-> {function_call_result.parts[0].function_response.response}")
+        
+
 else:
     print(response.text)
 
