@@ -21,37 +21,45 @@ args = parser.parse_args()
 # Now we can access `args.user_prompt`
 messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
 client = genai.Client(api_key=api_key)
-response = client.models.generate_content(
-    model='gemini-2.5-flash', 
-    contents=messages,
-    config=types.GenerateContentConfig(tools=[available_functions], system_instruction=system_prompt))
 
-if response.usage_metadata is None:
-    raise RuntimeError("API call failed")
+for _ in range(20):
+    response = client.models.generate_content(
+        model='gemini-2.5-flash', 
+        contents=messages,
+        config=types.GenerateContentConfig(tools=[available_functions], system_instruction=system_prompt))
 
-if args.verbose:
-    print(f"User prompt: {args.user_prompt}")
-    print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-    print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+    if response.usage_metadata is None:
+        raise RuntimeError("API call failed")
 
-func_reponse_list = []
-if response.function_calls is not None:
-    for i in range(len(response.function_calls)):
-        #print(f"Calling function: {response.function_calls[i].name}({response.function_calls[i].args})")
-        function_call_result = call_function(response.function_calls[i])
-        if len(function_call_result.parts) == 0:
-            raise Exception("Error: Empty Parts result")
-        if function_call_result.parts[0] == None:
-            raise Exception("Error: None Parts result")
-        if function_call_result.parts[0].function_response.response == None:
-            raise Exception("Error: Function response is empty")
-        func_reponse_list.append(function_call_result.parts[0])
-        if args.verbose:
-            print(f"-> {function_call_result.parts[0].function_response.response}")
-        
+    for candidate in response.candidates:
+        messages.append(candidate.content)
 
-else:
-    print(response.text)
+    if args.verbose:
+        print(f"User prompt: {args.user_prompt}")
+        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+
+    func_reponse_list = []
+    if response.function_calls is not None:
+        for i in range(len(response.function_calls)):
+            
+            function_call_result = call_function(response.function_calls[i])
+            if len(function_call_result.parts) == 0:
+                raise Exception("Error: Empty Parts result")
+            if function_call_result.parts[0] == None:
+                raise Exception("Error: None Parts result")
+            if function_call_result.parts[0].function_response.response == None:
+                raise Exception("Error: Function response is empty")
+            func_reponse_list.append(function_call_result.parts[0])
+            if args.verbose:
+                print(f"-> {function_call_result.parts[0].function_response.response}")
+            messages.append(types.Content(role="user", parts=func_reponse_list))
+    else:
+        print(response.text)
+        break
+
+print("Run out of iterations")
+    
 
 def main():
     print("Hello from bootdev-llm!")
